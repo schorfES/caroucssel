@@ -226,6 +226,7 @@ describe('Pagination feature', () => {
 	it('should re-render pagination on resize', () => {
 		document.body.innerHTML = fixture(4);
 		const el = querySelector('.caroucssel');
+		const item = querySelector('.item');
 		el.mockedClientWidth = 100;
 		[...document.querySelectorAll('.item')].forEach((item) => item.mockedClientWidth = 50);
 		new Carousel(el, {
@@ -238,24 +239,24 @@ describe('Pagination feature', () => {
 		expect(pages).toHaveLength(2);
 
 		[...document.querySelectorAll('.item')].forEach((item) => item.mockedClientWidth = 100);
-		triggerResize();
+		triggerResize(item);
 		pagination = document.querySelectorAll('.pagination');
 		pages = pagination[0].querySelectorAll('li');
 		expect(pagination).toHaveLength(1);
 		expect(pages).toHaveLength(4);
 
 		[...document.querySelectorAll('.item')].forEach((item) => item.mockedClientWidth = 25);
-		triggerResize();
+		triggerResize(item);
 		pagination = document.querySelectorAll('.pagination');
 		expect(pagination).toHaveLength(0);
 
 		[...document.querySelectorAll('.item')].forEach((item) => item.mockedClientWidth = 10);
-		triggerResize();
+		triggerResize(item);
 		pagination = document.querySelectorAll('.pagination');
 		expect(pagination).toHaveLength(0);
 
 		[...document.querySelectorAll('.item')].forEach((item) => item.mockedClientWidth = 50);
-		triggerResize();
+		triggerResize(item);
 		pagination = document.querySelectorAll('.pagination');
 		pages = pagination[0].querySelectorAll('li');
 		expect(pagination).toHaveLength(1);

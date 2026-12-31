@@ -21,6 +21,7 @@ const CACHE_KEY_PAGE_INDEX = 'page-index';
 const CACHE_KEY_MASK = 'mask';
 const CACHE_KEY_PROXY = 'proxy';
 const CACHE_KEY_FEATURES = 'feautres';
+const CACHE_KEY_RESIZE_OBSERVER = 'resize-observer';
 
 const VISIBILITY_OFFSET = 0.25;
 const INVISIBLE_ELEMENTS = /^(link|meta|noscript|script|style|title)$/i;
@@ -162,7 +163,12 @@ export class Carousel implements ICarousel {
 		this._onScroll = debounce(this._onScroll.bind(this), 45);
 		this._onResize = debounce(this._onResize.bind(this), 25);
 		el.addEventListener(EVENT_SCROLL, this._onScroll);
-		window.addEventListener(EVENT_RESIZE, this._onResize);
+
+		if (typeof ResizeObserver === 'undefined') {
+			window.addEventListener(EVENT_RESIZE, this._onResize);
+		} else {
+			this._observeResize();
+		}
 		/* eslint-enable @typescript-eslint/unbound-method */
 	}
 
@@ -454,7 +460,12 @@ export class Carousel implements ICarousel {
 		//
 		/* eslint-disable @typescript-eslint/unbound-method */
 		el.removeEventListener(EVENT_SCROLL, this._onScroll);
-		window.removeEventListener(EVENT_RESIZE, this._onResize);
+		const observer = fromCache<ResizeObserver>(this, CACHE_KEY_RESIZE_OBSERVER);
+		if (observer) {
+			observer.disconnect();
+		} else {
+			window.removeEventListener(EVENT_RESIZE, this._onResize);
+		}
 		/* eslint-enable @typescript-eslint/unbound-method */
 
 		// Clear cache:
@@ -475,6 +486,12 @@ export class Carousel implements ICarousel {
 
 		const features = fromCache<IFeature[]>(this, CACHE_KEY_FEATURES) as IFeature[];
 		features.forEach((feature) => feature.update({ type: UpdateType.FORCED }));
+
+		const observer = fromCache<ResizeObserver>(this, CACHE_KEY_RESIZE_OBSERVER);
+		if (observer) {
+			observer.disconnect();
+			this._observeResize();
+		}
 	}
 
 	protected _onScroll(event: Event): void {
@@ -494,8 +511,33 @@ export class Carousel implements ICarousel {
 		clearCache(this, CACHE_KEY_INDEX);
 		clearCache(this, CACHE_KEY_PAGE_INDEX);
 
-		const features = fromCache<IFeature[]>(this, CACHE_KEY_FEATURES) as IFeature[];
-		features.forEach((feature) => feature.update({ type: UpdateType.RESIZE }));
+		// A debounced resize may still be pending after destroy().
+		const features = fromCache<IFeature[]>(this, CACHE_KEY_FEATURES);
+		features?.forEach((feature) => feature.update({ type: UpdateType.RESIZE }));
+	}
+
+	private _observeResize(): void {
+		// ResizeObserver also reports the initial sizes. Only update if the
+		// layout has changed since observation started.
+		const initialSizes = new Map<Element, { width: number, height: number }>();
+		const observer = new ResizeObserver((entries) => {
+			const resized = entries.some(({ target }) => {
+				const size = initialSizes.get(target);
+				return !size || size.width !== target.clientWidth || size.height !== target.clientHeight;
+			});
+			initialSizes.clear();
+
+			if (resized) {
+				this._onResize();
+			}
+		});
+
+		// Media queries can resize items without changing the carousel width.
+		[this.el, ...this.items].forEach((target) => {
+			initialSizes.set(target, { width: target.clientWidth, height: target.clientHeight });
+			observer.observe(target);
+		});
+		writeCache(this, CACHE_KEY_RESIZE_OBSERVER, observer);
 	}
 
 }

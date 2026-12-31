@@ -32,12 +32,12 @@ export function fixture(amount: number, options: Partial<FixtureOptions> = {}): 
 }
 
 /**
- * Triggers a resize event.
+ * Triggers a resize observation on an element or a window resize event.
  * @internal
  */
-export function triggerResize(): void {
-	const event = createEvent.resize(window);
-	fireEvent(window, event);
+export function triggerResize(target: Element | Window = window): void {
+	const event = createEvent.resize(target);
+	fireEvent(target, event);
 	jest.runAllTimers();
 }
 

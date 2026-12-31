@@ -168,7 +168,7 @@ describe('Buttons feature', () => {
 		expect(document.querySelectorAll('.button[disabled]')).toHaveLength(1);
 
 		[...document.querySelectorAll('.item')].forEach((item) => item.mockedClientWidth = 25);
-		triggerResize();
+		triggerResize(querySelector('.item'));
 		expect(document.querySelectorAll('.button[disabled]')).toHaveLength(2);
 	});
 

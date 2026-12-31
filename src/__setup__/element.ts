@@ -1,6 +1,32 @@
 import './element.d';
 
 
+window.ResizeObserver = class {
+	private readonly _targets = new Set<Element>();
+
+	constructor(private readonly _callback: ResizeObserverCallback) {}
+
+	public observe(target: Element): void {
+		this._targets.add(target);
+		target.addEventListener('resize', this._onResize);
+	}
+
+	public unobserve(target: Element): void {
+		this._targets.delete(target);
+		target.removeEventListener('resize', this._onResize);
+	}
+
+	public disconnect(): void {
+		this._targets.forEach((target) => this.unobserve(target));
+	}
+
+	private _onResize = (event: Event): void => {
+		const target = event.target as Element;
+		this._callback([{ target, contentRect: target.getBoundingClientRect() } as ResizeObserverEntry], this);
+	};
+};
+
+
 Object.defineProperties(Element.prototype, {
 	mockedTop: {
 		writable: true,

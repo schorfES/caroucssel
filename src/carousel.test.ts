@@ -633,6 +633,9 @@ describe('Carousel', () => {
 			const spies = features.map((feature) => jest.spyOn(feature, 'update'));
 			new Carousel(el, { features });
 
+			// ResizeObserver reports the initial size when observation starts.
+			triggerResize(el);
+
 			expect(spies[0]).not.toHaveBeenCalled();
 			expect(spies[1]).not.toHaveBeenCalled();
 			expect(spies[2]).not.toHaveBeenCalled();
@@ -655,21 +658,53 @@ describe('Carousel', () => {
 			);
 		});
 
-		it('should update features on resize', () => {
-			document.body.innerHTML = fixture(3);
-			const el = querySelector('.caroucssel');
+		it('should only update features when their carousel resizes', () => {
+			document.body.innerHTML = fixture(3) + fixture(3);
+			const [el, other] = document.querySelectorAll('.caroucssel');
 			const features = [
 				{ init: jest.fn(), update: jest.fn() },
 			] as unknown as IFeature[];
 			const spies = features.map((feature) => jest.spyOn(feature, 'update'));
-			new Carousel(el, { features });
+			const carousel = new Carousel(el, { features });
+			const second = new Carousel(other);
+			const pages = second.pages;
 
 			triggerResize();
+			expect(spies[0]).not.toHaveBeenCalled();
 
+			expect(carousel.index).toEqual([0]);
+			el.mockedClientWidth = 0;
+			el.dispatchEvent(new Event('resize'));
+			el.mockedClientWidth = 240;
+			triggerResize(el);
+
+			expect(carousel.index).toEqual([0, 1]);
+			expect(second.pages).toBe(pages);
 			expect(spies[0]).toHaveBeenCalledTimes(1);
 			expect(spies[0]).toHaveBeenLastCalledWith(
 				expect.objectContaining({ type: UpdateType.RESIZE }),
 			);
+		});
+
+		it('should fall back to window resizes without ResizeObserver', () => {
+			document.body.innerHTML = fixture(3);
+			const el = querySelector('.caroucssel');
+			const original = window.ResizeObserver;
+			Reflect.deleteProperty(window, 'ResizeObserver');
+
+			try {
+				const carousel = new Carousel(el);
+				expect(carousel.index).toEqual([0]);
+				el.mockedClientWidth = 240;
+				triggerResize();
+				expect(carousel.index).toEqual([0, 1]);
+
+				carousel.destroy();
+				window.dispatchEvent(new Event('resize'));
+				expect(jest.getTimerCount()).toBe(0);
+			} finally {
+				window.ResizeObserver = original;
+			}
 		});
 
 		it('should update features on forced update', () => {
@@ -692,6 +727,25 @@ describe('Carousel', () => {
 
 
 	describe('update()', () => {
+
+		it('should observe the current items after an update', () => {
+			document.body.innerHTML = fixture(3);
+			const el = querySelector('.caroucssel');
+			const carousel = new Carousel(el);
+			const removed = carousel.items[1];
+			const added = document.createElement('div');
+			removed.replaceWith(added);
+			carousel.update();
+
+			const pages = carousel.pages;
+			removed.mockedClientWidth = 60;
+			triggerResize(removed);
+			expect(carousel.pages).toBe(pages);
+
+			added.mockedClientWidth = 60;
+			triggerResize(added);
+			expect(carousel.pages).toEqual([[0, 1], [2]]);
+		});
 
 		it('should force-update items', () => {
 			document.body.innerHTML = fixture(3);
@@ -757,6 +811,23 @@ describe('Carousel', () => {
 
 
 	describe('destroy()', () => {
+
+		it('should disconnect the resize observer and ignore pending resizes', () => {
+			document.body.innerHTML = fixture(3);
+			const el = querySelector('.caroucssel');
+			const feature = { name: 'test', init: jest.fn(), update: jest.fn(), destroy: jest.fn() };
+			const carousel = new Carousel(el, { features: [feature] });
+			const disconnect = jest.spyOn(ResizeObserver.prototype, 'disconnect');
+
+			el.mockedClientWidth = 240;
+			el.dispatchEvent(new Event('resize'));
+			carousel.destroy();
+			jest.runAllTimers();
+
+			expect(disconnect).toHaveBeenCalledTimes(1);
+			expect(feature.update).not.toHaveBeenCalled();
+			disconnect.mockRestore();
+		});
 
 		it('should cleanup dom', () => {
 			const structure = fixture(3);
